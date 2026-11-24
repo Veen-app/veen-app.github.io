@@ -104,15 +104,20 @@
       <section id="invitation" hidden>
         <h1 id="title"></h1>
         <a id="open" class="button primary" href="veen://">Ouvrir dans Veen</a>
-        <span class="button disabled" role="link" aria-disabled="true">
+        <!-- Bouton d'installation : lien public TestFlight dès que TESTFLIGHT_URL est rempli,
+             sinon « Bientôt disponible » grisé. -->
+        <a id="install" class="button primary" href="#" hidden>Installer avec TestFlight</a>
+        <span id="soon" class="button disabled" role="link" aria-disabled="true">
           App Store · Bientôt disponible
         </span>
         <p id="hint" class="hint"></p>
       </section>
 
       <section id="invalid" hidden>
-        <h1>Lien d’invitation incomplet</h1>
-        <p class="hint">Demande à ton ami de te renvoyer son lien d’invitation Veen.</p>
+        <h1 id="invalid-title">Lien d’invitation incomplet</h1>
+        <p id="invalid-hint" class="hint">
+          Demande à ton ami de te renvoyer son lien d’invitation Veen.
+        </p>
       </section>
     </main>
 
@@ -120,7 +125,109 @@
       // Lien : https://veen-app.github.io/i/#<pseudo>. Mêmes règles qu'un pseudo Veen :
       // 3 à 20 caractères, lettres sans accent, chiffres, point, tiret bas.
       (function () {
+        // Lien public TestFlight (https://testflight.apple.com/join/…), à remplir quand la
+        // relecture bêta d'Apple est acceptée. Vide : le bouton « Bientôt disponible » reste.
+        var TESTFLIGHT_URL = '';
+
         var PSEUDO = /^[A-Za-z0-9._]{3,20}$/;
+
+        // Mêmes 4 langues que le site et l'appli (fr, en, de, nl) ; français par défaut. Les
+        // libellés « Groupes > Ajouter un ami » reprennent ceux de l'appli (src/i18n).
+        var TEXTS = {
+          fr: {
+            lang: 'fr',
+            invites: function (p) { return p + ' t’invite sur Veen'; },
+            open: 'Ouvrir dans Veen',
+            install: 'Installer avec TestFlight',
+            soon: 'App Store · Bientôt disponible',
+            hint: function (p) {
+              return 'Après l’installation, cherche ' + p + ' dans Groupes > Ajouter un ami.';
+            },
+            hintTestflight: function (p) {
+              return 'Installe d’abord l’appli TestFlight d’Apple, puis Veen. Ensuite, cherche ' +
+                p + ' dans Groupes > Ajouter un ami.';
+            },
+            invalidTitle: 'Lien d’invitation incomplet',
+            invalidHint: 'Demande à ton ami de te renvoyer son lien d’invitation Veen.',
+            fallbackTitle: 'Invitation Veen',
+          },
+          en: {
+            lang: 'en',
+            invites: function (p) { return p + ' invites you to Veen'; },
+            open: 'Open in Veen',
+            install: 'Install with TestFlight',
+            soon: 'App Store · Coming soon',
+            hint: function (p) {
+              return 'Once installed, search for ' + p + ' in Groups > Add a friend.';
+            },
+            hintTestflight: function (p) {
+              return 'First install Apple’s TestFlight app, then Veen. Then search for ' + p +
+                ' in Groups > Add a friend.';
+            },
+            invalidTitle: 'Incomplete invitation link',
+            invalidHint: 'Ask your friend to send you their Veen invitation link again.',
+            fallbackTitle: 'Veen invitation',
+          },
+          de: {
+            lang: 'de',
+            invites: function (p) { return p + ' lädt dich zu Veen ein'; },
+            open: 'In Veen öffnen',
+            install: 'Mit TestFlight installieren',
+            soon: 'App Store · Demnächst verfügbar',
+            hint: function (p) {
+              return 'Suche nach der Installation ' + p + ' unter Gruppen > Freund hinzufügen.';
+            },
+            hintTestflight: function (p) {
+              return 'Installiere zuerst die TestFlight-App von Apple, dann Veen. Suche danach ' +
+                p + ' unter Gruppen > Freund hinzufügen.';
+            },
+            invalidTitle: 'Unvollständiger Einladungslink',
+            invalidHint: 'Bitte deinen Freund, dir seinen Veen-Einladungslink noch einmal zu schicken.',
+            fallbackTitle: 'Veen-Einladung',
+          },
+          nl: {
+            lang: 'nl',
+            invites: function (p) { return p + ' nodigt je uit voor Veen'; },
+            open: 'Openen in Veen',
+            install: 'Installeren met TestFlight',
+            soon: 'App Store · Binnenkort beschikbaar',
+            hint: function (p) {
+              return 'Zoek na de installatie ' + p + ' via Groepen > Vriend toevoegen.';
+            },
+            hintTestflight: function (p) {
+              return 'Installeer eerst de TestFlight-app van Apple, daarna Veen. Zoek dan ' + p +
+                ' via Groepen > Vriend toevoegen.';
+            },
+            invalidTitle: 'Onvolledige uitnodigingslink',
+            invalidHint: 'Vraag je vriend om zijn Veen-uitnodigingslink opnieuw te sturen.',
+            fallbackTitle: 'Veen-uitnodiging',
+          },
+        };
+
+        function pickTexts() {
+          var langs = navigator.languages && navigator.languages.length
+            ? navigator.languages
+            : [navigator.language || 'fr'];
+          for (var i = 0; i < langs.length; i++) {
+            var code = String(langs[i]).toLowerCase().split('-')[0];
+            if (TEXTS[code]) return TEXTS[code];
+          }
+          return TEXTS.fr;
+        }
+
+        var t = pickTexts();
+        var hasTestflight = /^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9]+$/.test(
+          TESTFLIGHT_URL,
+        );
+        document.documentElement.lang = t.lang;
+        document.getElementById('open').textContent = t.open;
+        document.getElementById('soon').textContent = t.soon;
+        document.getElementById('soon').hidden = hasTestflight;
+        document.getElementById('install').textContent = t.install;
+        document.getElementById('install').hidden = !hasTestflight;
+        if (hasTestflight) document.getElementById('install').href = TESTFLIGHT_URL;
+        document.getElementById('invalid-title').textContent = t.invalidTitle;
+        document.getElementById('invalid-hint').textContent = t.invalidHint;
 
         function readPseudo() {
           var raw = window.location.hash.slice(1);
@@ -138,14 +245,15 @@
           document.getElementById('invitation').hidden = pseudo === null;
           document.getElementById('invalid').hidden = pseudo !== null;
           if (pseudo === null) {
-            document.title = 'Invitation Veen';
+            document.title = t.fallbackTitle;
             return;
           }
-          document.title = pseudo + ' t’invite sur Veen';
-          document.getElementById('title').textContent = pseudo + ' t’invite sur Veen';
+          document.title = t.invites(pseudo);
+          document.getElementById('title').textContent = t.invites(pseudo);
           document.getElementById('open').href = 'veen://ami/' + pseudo;
-          document.getElementById('hint').textContent =
-            'Après l’installation, cherche ' + pseudo + ' dans Groupes > Ajouter un ami.';
+          document.getElementById('hint').textContent = hasTestflight
+            ? t.hintTestflight(pseudo)
+            : t.hint(pseudo);
         }
 
         render();
