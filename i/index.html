@@ -3,11 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <!-- Aucune ressource externe, aucun appel réseau : le pseudo est lu dans le « # » du lien,
-         que le navigateur n'envoie jamais au serveur. -->
+    <!-- Deux usages, tout dans le « # » du lien (jamais envoyé au serveur de cette page) :
+         #<pseudo> : invitation à ajouter un ami (aucun appel réseau) ;
+         #r=<jeton> : réponse « dispo / pas dispo » à une sortie, sans l'appli (jalon 11.6f) : seuls
+         appels réseau, vers l'API de Veen (Supabase, région Paris), deux fonctions publiques. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://zdoybxxkwigocnrgkcbz.supabase.co; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex" />
@@ -95,6 +97,74 @@
       [hidden] {
         display: none !important;
       }
+      button.button {
+        width: 100%;
+        border: none;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      .secondary {
+        background: var(--brume);
+        color: var(--ink);
+        border: 1px solid var(--line);
+      }
+      .details {
+        text-align: left;
+        margin: 0 0 20px;
+        padding: 0;
+        list-style: none;
+      }
+      .details li {
+        font-size: 16px;
+        line-height: 1.4;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      .details li:last-child {
+        border-bottom: none;
+      }
+      .details .label {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      label.field-label {
+        display: block;
+        text-align: left;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 0 0 6px;
+      }
+      input.field {
+        width: 100%;
+        min-height: 52px;
+        padding: 0 14px;
+        border-radius: 14px;
+        border: 1.5px solid var(--line);
+        font: inherit;
+        font-size: 17px;
+        color: var(--ink);
+        background: var(--card);
+      }
+      .status {
+        font-size: 15px;
+        line-height: 1.4;
+        margin: 16px 0 0;
+      }
+      .status.error {
+        color: #b42318;
+      }
+      .status.done {
+        color: #146c47;
+        font-weight: 600;
+      }
     </style>
   </head>
   <body>
@@ -111,6 +181,31 @@
           App Store · Bientôt disponible
         </span>
         <p id="hint" class="hint"></p>
+      </section>
+
+      <section id="outing" hidden>
+        <h1 id="outing-title"></h1>
+        <ul class="details" id="outing-details"></ul>
+        <label class="field-label" for="first-name" id="first-name-label">Ton prénom</label>
+        <input
+          class="field"
+          id="first-name"
+          type="text"
+          maxlength="30"
+          autocomplete="given-name"
+          autocapitalize="words"
+        />
+        <button id="yes" class="button primary" type="button">Je suis dispo</button>
+        <button id="no" class="button secondary" type="button">Pas dispo</button>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <p id="privacy" class="hint"></p>
+        <p class="hint"><a id="policy" href="/confidentialite/">Politique de confidentialité</a></p>
+      </section>
+
+      <section id="message" hidden>
+        <h1 id="message-title"></h1>
+        <p id="message-hint" class="hint"></p>
+        <button id="retry" class="button secondary" type="button" hidden>Réessayer</button>
       </section>
 
       <section id="invalid" hidden>
@@ -130,12 +225,51 @@
         var TESTFLIGHT_URL = '';
 
         var PSEUDO = /^[A-Za-z0-9._]{3,20}$/;
+        // Jeton d'une invitation à une sortie (jalon 11.6f) : 64 caractères hexadécimaux.
+        var TOKEN = /^r=([0-9a-f]{64})$/;
+        // API de Veen (Supabase, région Paris) et clé publique (publishable) : les mêmes que
+        // l'appli ; sans compte, elles n'ouvrent que les deux fonctions de la réponse.
+        var API = 'https://zdoybxxkwigocnrgkcbz.supabase.co/rest/v1/rpc/';
+        var PUBLIC_KEY = 'sb_publishable_FAFhAaET8nmoLWPe1DCvZg_xt9WNwWL';
 
         // Mêmes 4 langues que le site et l'appli (fr, en, de, nl) ; français par défaut. Les
         // libellés « Groupes > Ajouter un ami » reprennent ceux de l'appli (src/i18n).
         var TEXTS = {
           fr: {
             lang: 'fr',
+            policyUrl: '/confidentialite/',
+            outing: {
+              proposes: function (o, title) { return o + ' te propose « ' + title + ' »'; },
+              when: 'Quand',
+              where: 'Où',
+              info: 'Infos',
+              name: 'Ton prénom',
+              yes: 'Je suis dispo',
+              no: 'Pas dispo',
+              sending: 'Envoi…',
+              doneYes: function (o) { return 'C’est noté : ' + o + ' sait que tu es dispo.'; },
+              doneNo: function (o) { return 'C’est noté : ' + o + ' sait que tu n’es pas dispo.'; },
+              privacy: function (o) {
+                return 'Pas besoin de l’appli. Ton prénom et ta réponse ne sont vus que par ' + o +
+                  ' et sont effacés 30 jours après la sortie.';
+              },
+              policy: 'Politique de confidentialité',
+              nameMissing: 'Indique ton prénom (30 caractères au plus).',
+              banned: 'Ce prénom contient un mot interdit.',
+              tooMany: 'Trop de réponses pour cette invitation : réessaie plus tard.',
+              full: 'Cette invitation a déjà reçu toutes les réponses possibles.',
+              network: 'Connexion impossible. Vérifie ta connexion, puis réessaie.',
+              closedTitle: 'Cette sortie n’est plus ouverte',
+              closedHint: 'Elle a été annulée ou elle est passée.',
+              notFoundTitle: 'Invitation introuvable',
+              notFoundHint: 'Demande à ton ami de te renvoyer le lien.',
+              loading: 'Chargement…',
+              retry: 'Réessayer',
+              categories: {
+                sport: 'Sport', repas: 'Repas / Verre', culture: 'Culture', soiree: 'Soirée',
+                plein_air: 'Plein air', jeux: 'Jeux', autre: 'Autre', libre: 'Juste libre',
+              },
+            },
             invites: function (p) { return p + ' t’invite sur Veen'; },
             open: 'Ouvrir dans Veen',
             install: 'Installer avec TestFlight',
@@ -153,6 +287,39 @@
           },
           en: {
             lang: 'en',
+            policyUrl: '/en/privacy/',
+            outing: {
+              proposes: function (o, title) { return o + ' suggests “' + title + '”'; },
+              when: 'When',
+              where: 'Where',
+              info: 'Info',
+              name: 'Your first name',
+              yes: 'I’m free',
+              no: 'Not free',
+              sending: 'Sending…',
+              doneYes: function (o) { return 'Got it: ' + o + ' knows you’re free.'; },
+              doneNo: function (o) { return 'Got it: ' + o + ' knows you’re not free.'; },
+              privacy: function (o) {
+                return 'No app needed. Your first name and answer are only seen by ' + o +
+                  ' and are deleted 30 days after the outing.';
+              },
+              policy: 'Privacy policy',
+              nameMissing: 'Enter your first name (30 characters at most).',
+              banned: 'This name contains a forbidden word.',
+              tooMany: 'Too many answers for this invitation: try again later.',
+              full: 'This invitation has already received all the answers it can.',
+              network: 'Can’t connect. Check your connection, then try again.',
+              closedTitle: 'This outing is no longer open',
+              closedHint: 'It was cancelled or it’s over.',
+              notFoundTitle: 'Invitation not found',
+              notFoundHint: 'Ask your friend to send you the link again.',
+              loading: 'Loading…',
+              retry: 'Try again',
+              categories: {
+                sport: 'Sport', repas: 'Food & drinks', culture: 'Culture', soiree: 'Night out',
+                plein_air: 'Outdoors', jeux: 'Games', autre: 'Other', libre: 'Just free',
+              },
+            },
             invites: function (p) { return p + ' invites you to Veen'; },
             open: 'Open in Veen',
             install: 'Install with TestFlight',
@@ -170,6 +337,39 @@
           },
           de: {
             lang: 'de',
+            policyUrl: '/de/privacy/',
+            outing: {
+              proposes: function (o, title) { return o + ' schlägt dir „' + title + '“ vor'; },
+              when: 'Wann',
+              where: 'Wo',
+              info: 'Infos',
+              name: 'Dein Vorname',
+              yes: 'Ich habe Zeit',
+              no: 'Keine Zeit',
+              sending: 'Wird gesendet…',
+              doneYes: function (o) { return 'Notiert: ' + o + ' weiß, dass du Zeit hast.'; },
+              doneNo: function (o) { return 'Notiert: ' + o + ' weiß, dass du keine Zeit hast.'; },
+              privacy: function (o) {
+                return 'Keine App nötig. Deinen Vornamen und deine Antwort sieht nur ' + o +
+                  '; sie werden 30 Tage nach dem Treffen gelöscht.';
+              },
+              policy: 'Datenschutzerklärung',
+              nameMissing: 'Gib deinen Vornamen ein (höchstens 30 Zeichen).',
+              banned: 'Dieser Name enthält ein verbotenes Wort.',
+              tooMany: 'Zu viele Antworten für diese Einladung: Versuche es später erneut.',
+              full: 'Diese Einladung hat schon alle möglichen Antworten erhalten.',
+              network: 'Keine Verbindung. Prüfe deine Verbindung und versuche es erneut.',
+              closedTitle: 'Dieses Treffen ist nicht mehr offen',
+              closedHint: 'Es wurde abgesagt oder ist vorbei.',
+              notFoundTitle: 'Einladung nicht gefunden',
+              notFoundHint: 'Bitte deinen Freund, dir den Link noch einmal zu schicken.',
+              loading: 'Wird geladen…',
+              retry: 'Erneut versuchen',
+              categories: {
+                sport: 'Sport', repas: 'Essen & Trinken', culture: 'Kultur', soiree: 'Abend',
+                plein_air: 'Draußen', jeux: 'Spiele', autre: 'Sonstiges', libre: 'Einfach frei',
+              },
+            },
             invites: function (p) { return p + ' lädt dich zu Veen ein'; },
             open: 'In Veen öffnen',
             install: 'Mit TestFlight installieren',
@@ -187,6 +387,39 @@
           },
           nl: {
             lang: 'nl',
+            policyUrl: '/nl/privacy/',
+            outing: {
+              proposes: function (o, title) { return o + ' stelt ‘' + title + '’ voor'; },
+              when: 'Wanneer',
+              where: 'Waar',
+              info: 'Info',
+              name: 'Je voornaam',
+              yes: 'Ik kan',
+              no: 'Ik kan niet',
+              sending: 'Versturen…',
+              doneYes: function (o) { return 'Genoteerd: ' + o + ' weet dat je kunt.'; },
+              doneNo: function (o) { return 'Genoteerd: ' + o + ' weet dat je niet kunt.'; },
+              privacy: function (o) {
+                return 'Geen app nodig. Je voornaam en antwoord ziet alleen ' + o +
+                  '; ze worden 30 dagen na het uitje gewist.';
+              },
+              policy: 'Privacybeleid',
+              nameMissing: 'Vul je voornaam in (maximaal 30 tekens).',
+              banned: 'Deze naam bevat een verboden woord.',
+              tooMany: 'Te veel antwoorden voor deze uitnodiging: probeer het later opnieuw.',
+              full: 'Deze uitnodiging heeft al alle mogelijke antwoorden gekregen.',
+              network: 'Geen verbinding. Controleer je verbinding en probeer het opnieuw.',
+              closedTitle: 'Dit uitje is niet meer open',
+              closedHint: 'Het is geannuleerd of al voorbij.',
+              notFoundTitle: 'Uitnodiging niet gevonden',
+              notFoundHint: 'Vraag je vriend om de link opnieuw te sturen.',
+              loading: 'Laden…',
+              retry: 'Opnieuw proberen',
+              categories: {
+                sport: 'Sport', repas: 'Eten & drinken', culture: 'Cultuur', soiree: 'Avondje uit',
+                plein_air: 'Buiten', jeux: 'Spellen', autre: 'Overig', libre: 'Gewoon vrij',
+              },
+            },
             invites: function (p) { return p + ' nodigt je uit voor Veen'; },
             open: 'Openen in Veen',
             install: 'Installeren met TestFlight',
@@ -240,10 +473,207 @@
           return PSEUDO.test(raw) ? raw : null;
         }
 
+        // ---------------------------------------------------------------------------------
+        // Réponse à une sortie sans l'appli (jalon 11.6f) : #r=<jeton>.
+        // ---------------------------------------------------------------------------------
+        var o = t.outing;
+
+        function show(id) {
+          ['invitation', 'invalid', 'outing', 'message'].forEach(function (name) {
+            document.getElementById(name).hidden = name !== id;
+          });
+        }
+
+        function store(key, value) {
+          try {
+            if (value === undefined) return window.localStorage.getItem(key);
+            window.localStorage.setItem(key, value);
+          } catch (e) {
+            return null;
+          }
+          return null;
+        }
+
+        // Clé de ce navigateur : une seule réponse par personne, modifiable.
+        function guestKey() {
+          var key = store('veen.guestKey');
+          if (key && /^[0-9a-f-]{36}$/.test(key)) return key;
+          var bytes = new Uint8Array(16);
+          window.crypto.getRandomValues(bytes);
+          bytes[6] = (bytes[6] & 0x0f) | 0x40;
+          bytes[8] = (bytes[8] & 0x3f) | 0x80;
+          var hex = Array.prototype.map
+            .call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); })
+            .join('');
+          key = hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' +
+            hex.slice(16, 20) + '-' + hex.slice(20);
+          store('veen.guestKey', key);
+          return key;
+        }
+
+        function rpc(name, body) {
+          return fetch(API + name, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: PUBLIC_KEY },
+            body: JSON.stringify(body),
+          }).then(function (response) {
+            return response.text().then(function (text) {
+              var data = null;
+              try {
+                data = text ? JSON.parse(text) : null;
+              } catch (e) {
+                data = null;
+              }
+              return { ok: response.ok, data: data };
+            });
+          });
+        }
+
+        function message(title, hint, retry) {
+          document.title = title;
+          document.getElementById('message-title').textContent = title;
+          document.getElementById('message-hint').textContent = hint;
+          var button = document.getElementById('retry');
+          button.textContent = o.retry;
+          button.hidden = !retry;
+          button.onclick = retry || null;
+          show('message');
+        }
+
+        function formatWhen(outing) {
+          var options = {
+            timeZone: 'Europe/Paris',
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            hour: '2-digit',
+            minute: '2-digit',
+          };
+          var start = new Date(outing.starts_at);
+          var text = new Intl.DateTimeFormat(t.lang, options).format(start);
+          if (outing.ends_at) {
+            text += ' – ' + new Intl.DateTimeFormat(t.lang, {
+              timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit',
+            }).format(new Date(outing.ends_at));
+          }
+          return text.charAt(0).toUpperCase() + text.slice(1);
+        }
+
+        function detail(label, value) {
+          var item = document.createElement('li');
+          var name = document.createElement('span');
+          name.className = 'label';
+          name.textContent = label;
+          item.appendChild(name);
+          item.appendChild(document.createTextNode(value));
+          return item;
+        }
+
+        function renderOuting(token, outing) {
+          var title = outing.title || o.categories[outing.category] || o.categories.autre;
+          var organizer = outing.organizer || 'Veen';
+          document.title = o.proposes(organizer, title);
+          document.getElementById('outing-title').textContent = o.proposes(organizer, title);
+          var list = document.getElementById('outing-details');
+          list.textContent = '';
+          list.appendChild(detail(o.when, formatWhen(outing)));
+          if (outing.place) list.appendChild(detail(o.where, outing.place));
+          if (outing.note) list.appendChild(detail(o.info, outing.note));
+          document.getElementById('first-name-label').textContent = o.name;
+          document.getElementById('yes').textContent = o.yes;
+          document.getElementById('no').textContent = o.no;
+          document.getElementById('privacy').textContent = o.privacy(organizer);
+          document.getElementById('policy').textContent = o.policy;
+          document.getElementById('policy').href = t.policyUrl;
+          var input = document.getElementById('first-name');
+          input.value = store('veen.guestName') || '';
+          var status = document.getElementById('status');
+          var answered = store('veen.answer.' + token.slice(0, 16));
+          status.className = 'status';
+          status.textContent = '';
+          if (answered === 'yes' || answered === 'no') {
+            status.className = 'status done';
+            status.textContent = answered === 'yes' ? o.doneYes(organizer) : o.doneNo(organizer);
+          }
+
+          function answer(available) {
+            var name = input.value.trim();
+            if (name.length < 1 || name.length > 30) {
+              status.className = 'status error';
+              status.textContent = o.nameMissing;
+              input.focus();
+              return;
+            }
+            status.className = 'status';
+            status.textContent = o.sending;
+            document.getElementById('yes').disabled = true;
+            document.getElementById('no').disabled = true;
+            rpc('respond_invitation', {
+              p_token: token,
+              p_guest_key: guestKey(),
+              p_first_name: name,
+              p_available: available,
+            })
+              .then(function (result) {
+                if (result.ok) {
+                  store('veen.guestName', name);
+                  store('veen.answer.' + token.slice(0, 16), available ? 'yes' : 'no');
+                  status.className = 'status done';
+                  status.textContent = available ? o.doneYes(organizer) : o.doneNo(organizer);
+                  return;
+                }
+                var code = result.data && result.data.message;
+                status.className = 'status error';
+                if (code === 'banned_term') status.textContent = o.banned;
+                else if (code === 'rate_limited') status.textContent = o.tooMany;
+                else if (code === 'invitation_full') status.textContent = o.full;
+                else if (code === 'first_name_invalid') status.textContent = o.nameMissing;
+                else if (code === 'invitation_closed') message(o.closedTitle, o.closedHint);
+                else if (code === 'invitation_not_found') message(o.notFoundTitle, o.notFoundHint);
+                else status.textContent = o.network;
+              })
+              .catch(function () {
+                status.className = 'status error';
+                status.textContent = o.network;
+              })
+              .then(function () {
+                document.getElementById('yes').disabled = false;
+                document.getElementById('no').disabled = false;
+              });
+          }
+
+          document.getElementById('yes').onclick = function () { answer(true); };
+          document.getElementById('no').onclick = function () { answer(false); };
+          show('outing');
+        }
+
+        function loadOuting(token) {
+          message(o.loading, '');
+          rpc('invitation_details', { p_token: token })
+            .then(function (result) {
+              if (!result.ok) {
+                message(o.network, '', function () { loadOuting(token); });
+              } else if (result.data === null) {
+                message(o.notFoundTitle, o.notFoundHint);
+              } else if (result.data.status !== 'open') {
+                message(o.closedTitle, o.closedHint);
+              } else {
+                renderOuting(token, result.data);
+              }
+            })
+            .catch(function () {
+              message(o.network, '', function () { loadOuting(token); });
+            });
+        }
+
         function render() {
+          var match = TOKEN.exec(window.location.hash.slice(1));
+          if (match) {
+            loadOuting(match[1]);
+            return;
+          }
           var pseudo = readPseudo();
-          document.getElementById('invitation').hidden = pseudo === null;
-          document.getElementById('invalid').hidden = pseudo !== null;
+          show(pseudo === null ? 'invalid' : 'invitation');
           if (pseudo === null) {
             document.title = t.fallbackTitle;
             return;
