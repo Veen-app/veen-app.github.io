@@ -180,7 +180,10 @@
         <span id="soon" class="button disabled" role="link" aria-disabled="true">
           App Store · Bientôt disponible
         </span>
+        <!-- Jalon 13.4 : test fermé Google Play, dès que PLAY_TEST_URL est rempli. -->
+        <a id="play" class="button secondary" href="#" hidden>Android · Rejoindre le test Google Play</a>
         <p id="hint" class="hint"></p>
+        <p id="play-hint" class="hint" hidden></p>
       </section>
 
       <section id="outing" hidden>
@@ -223,6 +226,10 @@
         // Lien public TestFlight (https://testflight.apple.com/join/…), à remplir quand la
         // relecture bêta d'Apple est acceptée. Vide : le bouton « Bientôt disponible » reste.
         var TESTFLIGHT_URL = '';
+        // Test fermé Google Play (jalon 13.4) : page d'inscription des testeurs, adresse fixe tirée
+        // du paquet Android. Seuls les comptes Google de la liste des testeurs peuvent installer.
+        // Vide : bouton caché.
+        var PLAY_TEST_URL = 'https://play.google.com/apps/testing/com.veenmodo.veen';
 
         var PSEUDO = /^[A-Za-z0-9._]{3,20}$/;
         // Jeton d'une invitation à une sortie (jalon 11.6f) : 64 caractères hexadécimaux.
@@ -273,6 +280,8 @@
             invites: function (p) { return p + ' t’invite sur Veen'; },
             open: 'Ouvrir dans Veen',
             install: 'Installer avec TestFlight',
+            play: 'Android · Rejoindre le test Google Play',
+            playHint: 'Android : test fermé sur Google Play, réservé aux testeurs inscrits. Pour en faire partie, écris à veen.app.contact@gmail.com.',
             soon: 'App Store · Bientôt disponible',
             hint: function (p) {
               return 'Après l’installation, cherche ' + p + ' dans Groupes > Ajouter un ami.';
@@ -323,6 +332,8 @@
             invites: function (p) { return p + ' invites you to Veen'; },
             open: 'Open in Veen',
             install: 'Install with TestFlight',
+            play: 'Android · Join the Google Play test',
+            playHint: 'Android: closed test on Google Play, for registered testers only. To join, write to veen.app.contact@gmail.com.',
             soon: 'App Store · Coming soon',
             hint: function (p) {
               return 'Once installed, search for ' + p + ' in Groups > Add a friend.';
@@ -373,6 +384,8 @@
             invites: function (p) { return p + ' lädt dich zu Veen ein'; },
             open: 'In Veen öffnen',
             install: 'Mit TestFlight installieren',
+            play: 'Android · Am Google-Play-Test teilnehmen',
+            playHint: 'Android: geschlossener Test auf Google Play, nur für eingetragene Tester. Zum Mitmachen schreib an veen.app.contact@gmail.com.',
             soon: 'App Store · Demnächst verfügbar',
             hint: function (p) {
               return 'Suche nach der Installation ' + p + ' unter Gruppen > Freund hinzufügen.';
@@ -423,6 +436,8 @@
             invites: function (p) { return p + ' nodigt je uit voor Veen'; },
             open: 'Openen in Veen',
             install: 'Installeren met TestFlight',
+            play: 'Android · Meedoen aan de Google Play-test',
+            playHint: 'Android: gesloten test op Google Play, alleen voor ingeschreven testers. Wil je meedoen? Schrijf naar veen.app.contact@gmail.com.',
             soon: 'App Store · Binnenkort beschikbaar',
             hint: function (p) {
               return 'Zoek na de installatie ' + p + ' via Groepen > Vriend toevoegen.';
@@ -459,6 +474,12 @@
         document.getElementById('install').textContent = t.install;
         document.getElementById('install').hidden = !hasTestflight;
         if (hasTestflight) document.getElementById('install').href = TESTFLIGHT_URL;
+        var hasPlay = /^https:\/\/play\.google\.com\/apps\/testing\/[a-z.]+$/.test(PLAY_TEST_URL);
+        document.getElementById('play').textContent = t.play;
+        document.getElementById('play').hidden = !hasPlay;
+        document.getElementById('play-hint').textContent = t.playHint;
+        document.getElementById('play-hint').hidden = !hasPlay;
+        if (hasPlay) document.getElementById('play').href = PLAY_TEST_URL;
         document.getElementById('invalid-title').textContent = t.invalidTitle;
         document.getElementById('invalid-hint').textContent = t.invalidHint;
 

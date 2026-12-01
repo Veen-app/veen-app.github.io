@@ -26,7 +26,7 @@
       <p class="updated">Translation of the French version, which prevails in case of difference.</p>
 
       <p>
-        Veen is an iPhone app for sharing when you're free with chosen groups of friends. This
+        Veen is an iPhone and Android app for sharing when you're free with chosen groups of friends. This
         page explains what data Veen processes, why, for how long, and what your rights are.
       </p>
 
@@ -80,8 +80,15 @@
       <ul>
         <li><strong>Supabase</strong> (servers in the European Union, in Paris): database, sign-in, photos.</li>
         <li><strong>Expo</strong> (United States, member of the Data Privacy Framework): sending notifications.</li>
-        <li><strong>Apple</strong>: notification service (APNs) and TestFlight.</li>
-        <li><strong>Google</strong>: contact mailbox and sending sign-in codes.</li>
+        <li>
+          <strong>Apple</strong>: on iPhone, notification service (APNs), which receives the
+          phone's notification token, and TestFlight.
+        </li>
+        <li>
+          <strong>Google</strong>: contact mailbox and sending sign-in codes; on Android,
+          notification service (Firebase Cloud Messaging), which receives the phone's notification
+          token, and Google Play (app distribution).
+        </li>
         <li><strong>GitHub, Inc.</strong> (United States, Data Privacy Framework participant, 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA): hosting of these pages (GitHub Pages), which records visitors' IP addresses in its technical logs, and storage of encrypted backups.</li>
       </ul>
 
